@@ -26,17 +26,19 @@ def register():
     username = data.get('username', '').strip()
     email = data.get('email', '').strip()
     password = data.get('password', '')
-    role = data.get('role', 'student')
 
     if not username or not email or not password:
         return jsonify({'error': 'All fields required'}), 400
+
+    user_count = User.query.count()
+    role = 'admin' if user_count == 0 else 'student'
 
     try:
         pw_hash = generate_password_hash(password)
         new_user = User(username=username, email=email, password_hash=pw_hash, role=role)
         db.session.add(new_user)
         db.session.commit()
-        return jsonify({'message': 'Registration successful', 'user_id': new_user.id}), 201
+        return jsonify({'message': f'Registration successful with {role} role', 'user_id': new_user.id}), 201
     except IntegrityError:
         db.session.rollback()
         return jsonify({'error': 'Username or email already exists'}), 409
@@ -130,3 +132,21 @@ def admin_reset_password():
     user.password_hash = generate_password_hash(new_password)
     db.session.commit()
     return jsonify({'message': 'User password reset successful'})
+
+
+@auth.route('/api/admin/users/<int:user_id>/role', methods=['PUT'])
+@admin_required
+def update_user_role(user_id):
+    data = request.get_json()
+    new_role = data.get('role')
+
+    if new_role not in ['admin', 'student']:
+        return jsonify({'error': 'Invalid role. Must be admin or student'}), 400
+
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    user.role = new_role
+    db.session.commit()
+    return jsonify({'message': f'User role updated to {new_role}', 'user': {'id': user.id, 'username': user.username, 'role': user.role}})
